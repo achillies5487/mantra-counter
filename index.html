@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Multilingual Mantra Chant Counter - Upgraded</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1.0">
+  <style>
+    body { font-family: Arial, sans-serif; padding: 30px; max-width: 500px; margin: auto; }
+    h2 { margin-bottom: 10px; }
+    label { display: block; margin: 18px 0 6px 0; font-size: 1.1em; }
+    select, input[type=number] { font-size: 1em; margin-right: 10px; }
+    button { font-size: 1em; padding: 10px 15px; margin-right: 10px; margin-top: 8px; }
+    #progress, #status, #lastHeard, #recordedText { margin-top: 12px; }
+    #progressBar { margin: 12px 0; background: #eee; border-radius: 10px; height: 24px; width: 100%; }
+    .filler { background: #25a244; height: 100%; border-radius: 10px; transition: width 0.2s; }
+    @media (max-width: 600px) {
+      body { padding: 14px; }
+      h2 { font-size: 1.2em; }
+      button, select, input { font-size: 1em; }
+      #progressBar { height: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <h2>🛕 Mantra Chant Counter (Multilingual Voice Recognition)</h2>
+
+  <label for="languageSelect">Select language:</label>
+  <select id="languageSelect">
+    <option value="en-US">English</option>
+    <option value="hi-IN">Hindi</option>
+    <option value="bn-IN">Bengali</option>
+    <option value="gu-IN">Gujarati</option>
+    <option value="kn-IN">Kannada</option>
+    <option value="ml-IN">Malayalam</option>
+    <option value="mr-IN">Marathi</option>
+    <option value="pa-IN">Punjabi</option>
+    <option value="ta-IN">Tamil</option>
+    <option value="te-IN">Telugu</option>
+    <!-- Add more as needed -->
+  </select>
+
+  <label for="desiredCount">Set desired count:</label>
+  <input type="number" id="desiredCount" min="1" value="108" />
+
+  <label for="mantra">Record your mantra:</label>
+  <button id="recordMantraBtn">🎙️ Record Mantra</button>
+  <span id="recordedText"></span>
+
+  <div id="status"></div>
+  <div id="lastHeard"></div>
+  <button id="startChant" disabled>🔊 Start Chant</button>
+  <button id="resetBtn" disabled>⏹️ Reset</button>
+
+  <div id="progress"></div>
+  <div id="progressBar"><div class="filler" style="width: 0%" id="barFill"></div></div>
+
+  <script>
+    let desiredCount = 108;
+    let currentCount = 0;
+    let mantra = '';
+    let isChanting = false;
+    let language = document.getElementById('languageSelect').value;
+    let recognition;
+    let listening = false;
+
+    function setStatus(msg, color="green") {
+      let s = document.getElementById('status');
+      s.innerText = msg;
+      s.style.color = color;
+    }
+
+    document.getElementById('languageSelect').addEventListener('change', function(e){
+      language = e.target.value;
+    });
+
+    document.getElementById('desiredCount').addEventListener('change', function(e){
+      desiredCount = Number(e.target.value);
+      updateProgress();
+    });
+
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      setStatus("Your browser does not support Speech Recognition.", "crimson");
+      document.getElementById('recordMantraBtn').disabled = true;
+    }
+
+    document.getElementById('recordMantraBtn').addEventListener('click', () => {
+      setStatus("Listening for mantra…", "#444");
+      document.getElementById('recordedText').innerText = '';
+      document.getElementById('startChant').disabled = true;
+      recognition = new SpeechRecognition();
+      recognition.lang = language;
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
+      recognition.start();
+      listening = true;
+      recognition.onresult = (event) => {
+        mantra = event.results[0].transcript.trim().toLowerCase();
+        document.getElementById('recordedText').innerText = Recorded: “${mantra}”;
+        setStatus("Mantra recorded!", "#088A08");
+        document.getElementById('startChant').disabled = false;
+        listening = false;
+      };
+      recognition.onerror = (event) => {
+        setStatus("Could not record mantra. Try again. (" + event.error + ")", "crimson");
+        listening = false;
+      };
+      recognition.onend = () => { listening = false; };
+    });
+
+    document.getElementById('startChant').addEventListener('click', () => {
+      if (!mantra) {
+        setStatus("Please record a mantra first.", "orange");
+        return;
+      }
+      currentCount = 0;
+      isChanting = true;
+      updateProgress();
+      setStatus("Listening for chanting…", "#444");
+      document.getElementById('startChant').disabled = true;
+      document.getElementById('resetBtn').disabled = false;
+      listenForChant();
+    });
+
+    document.getElementById('resetBtn').addEventListener('click', () => {
+      isChanting = false;
+      currentCount = 0;
+      updateProgress();
+      setStatus("Reset. Ready for new session.", "#444");
+      document.getElementById('startChant').disabled = false;
+      document.getElementById('resetBtn').disabled = true;
+      document.getElementById('lastHeard').innerText = '';
+    });
+
+    function listenForChant() {
+      if (!isChanting || currentCount >= desiredCount) return;
+      recognition = new SpeechRecognition();
+      recognition.lang = language;
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
+      recognition.start();
+      listening = true;
+      recognition.onresult = (event) => {
+        const userSpeech = event.results[0].transcript.trim().toLowerCase();
+        document.getElementById('lastHeard').innerText = Last heard: “${userSpeech}”;
+        if (userSpeech === mantra) {
+          currentCount++;
+          updateProgress();
+          setStatus("Correct mantra! Counting up.", "#088A08");
+          if (currentCount >= desiredCount) {
+            setStatus("🎉 Chanting complete! Congratulations!", "#243c12");
+            isChanting = false;
+            document.getElementById('startChant').disabled = true;
+            document.getElementById('resetBtn').disabled = false;
+            return;
+          }
+        } else {
+          setStatus("Heard: “" + userSpeech + "”. Waiting for correct mantra…", "orange");
+        }
+        if (isChanting) setTimeout(listenForChant, 350);
+      };
+      recognition.onerror = (event) => {
+        setStatus("Recognition error. Listening again… (" + event.error + ")", "crimson");
+        if (isChanting) setTimeout(listenForChant, 700);
+      };
+      recognition.onend = () => { listening = false; };
+    }
+
+    function updateProgress() {
+      document.getElementById('progress').innerText = Chants: ${currentCount} / ${desiredCount};
+      let percent = Math.min(100 * currentCount / desiredCount, 100);
+      document.getElementById('barFill').style.width = percent + "%";
+    }
+
+    // Initialize
+    updateProgress();
+    document.getElementById('resetBtn').disabled = true;
+  </script>
+</body>
+</html>
